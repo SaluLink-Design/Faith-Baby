@@ -57,10 +57,12 @@ export const parseTreatmentsCSV = (csvText: string): Treatment[] => {
 
   const treatmentsMap: { [key: string]: Treatment } = {};
 
-  result.data.forEach((row: any) => {
+  result.data.forEach((row: any, index: number) => {
+    if (index === 0) return;
+
     const condition = (row['CONDITION'] || '').trim();
 
-    if (condition) {
+    if (condition && condition !== 'PROCEDURE OR TEST DESCRIPTION') {
       if (!treatmentsMap[condition]) {
         treatmentsMap[condition] = {
           condition,
@@ -70,27 +72,39 @@ export const parseTreatmentsCSV = (csvText: string): Treatment[] => {
       }
 
       const diagnosticDesc = (row['DIAGNOSTIC BASKET'] || '').trim();
-      const diagnosticCode = (row['DIAGNOSTIC BASKET.1'] || row['PROCEDURE OR TEST CODE'] || '').trim();
-      const diagnosticQty = parseInt(row['DIAGNOSTIC BASKET.2'] || row['NUMBER OF PROCEDURES OR TESTS WE COVER'] || '1');
+      const diagnosticCode = (row['DIAGNOSTIC BASKET_1'] || '').trim();
+      const diagnosticQty = parseInt(row['DIAGNOSTIC BASKET_2'] || '1');
 
       if (diagnosticDesc && diagnosticCode) {
-        treatmentsMap[condition].diagnosticTests.push({
-          description: diagnosticDesc,
-          code: diagnosticCode,
-          numberOfTests: isNaN(diagnosticQty) ? 1 : diagnosticQty
-        });
+        const existingDiagnostic = treatmentsMap[condition].diagnosticTests.find(
+          t => t.code === diagnosticCode && t.description === diagnosticDesc
+        );
+
+        if (!existingDiagnostic) {
+          treatmentsMap[condition].diagnosticTests.push({
+            description: diagnosticDesc,
+            code: diagnosticCode,
+            numberOfTests: isNaN(diagnosticQty) ? 1 : diagnosticQty
+          });
+        }
       }
 
       const ongoingDesc = (row['ONGOING MANAGEMENT BASKET'] || '').trim();
-      const ongoingCode = (row['ONGOING MANAGEMENT BASKET.1'] || '').trim();
-      const ongoingQty = parseInt(row['ONGOING MANAGEMENT BASKET.2'] || '1');
+      const ongoingCode = (row['ONGOING MANAGEMENT BASKET_1'] || '').trim();
+      const ongoingQty = parseInt(row['ONGOING MANAGEMENT BASKET_2'] || '1');
 
       if (ongoingDesc && ongoingCode) {
-        treatmentsMap[condition].ongoingTests.push({
-          description: ongoingDesc,
-          code: ongoingCode,
-          numberOfTests: isNaN(ongoingQty) ? 1 : ongoingQty
-        });
+        const existingOngoing = treatmentsMap[condition].ongoingTests.find(
+          t => t.code === ongoingCode && t.description === ongoingDesc
+        );
+
+        if (!existingOngoing) {
+          treatmentsMap[condition].ongoingTests.push({
+            description: ongoingDesc,
+            code: ongoingCode,
+            numberOfTests: isNaN(ongoingQty) ? 1 : ongoingQty
+          });
+        }
       }
     }
   });
