@@ -1,19 +1,22 @@
+import Papa from 'papaparse';
 import { Condition, Medicine, Treatment, TreatmentTest } from './types';
 
 export const parseConditionsCSV = (csvText: string): Condition[] => {
-  const lines = csvText.split('\n').slice(1); // Skip header
+  const result = Papa.parse(csvText, {
+    header: true,
+    skipEmptyLines: true,
+    transformHeader: (header) => header.trim()
+  });
+
   const conditions: Condition[] = [];
 
-  lines.forEach(line => {
-    if (line.trim()) {
-      const parts = line.split(',');
-      if (parts.length >= 3) {
-        conditions.push({
-          chronicCondition: parts[0]?.trim() || '',
-          icdCode: parts[1]?.trim() || '',
-          icdDescription: parts[2]?.trim() || ''
-        });
-      }
+  result.data.forEach((row: any) => {
+    if (row['CHRONIC CONDITIONS'] && row['ICD-C0DE']) {
+      conditions.push({
+        chronicCondition: row['CHRONIC CONDITIONS'].trim(),
+        icdCode: row['ICD-C0DE'].trim(),
+        icdDescription: (row['ICD-CODE DESCRIPTION'] || '').trim()
+      });
     }
   });
 
@@ -21,22 +24,24 @@ export const parseConditionsCSV = (csvText: string): Condition[] => {
 };
 
 export const parseMedicinesCSV = (csvText: string): Medicine[] => {
-  const lines = csvText.split('\n').slice(1); // Skip header
+  const result = Papa.parse(csvText, {
+    header: true,
+    skipEmptyLines: true,
+    transformHeader: (header) => header.trim()
+  });
+
   const medicines: Medicine[] = [];
 
-  lines.forEach(line => {
-    if (line.trim()) {
-      const parts = line.split(',');
-      if (parts.length >= 6) {
-        medicines.push({
-          chronicCondition: parts[0]?.trim() || '',
-          cdaCore: parts[1]?.trim() || '',
-          cdaExecutive: parts[2]?.trim() || '',
-          medicineClass: parts[3]?.trim() || '',
-          activeIngredient: parts[4]?.trim() || '',
-          medicineName: parts[5]?.trim() || ''
-        });
-      }
+  result.data.forEach((row: any) => {
+    if (row['CHRONIC DISEASE LIST CONDITION'] && row['MEDICINE NAME AND STRENGTH']) {
+      medicines.push({
+        chronicCondition: row['CHRONIC DISEASE LIST CONDITION'].trim(),
+        cdaCore: (row['CDA FOR CORE, PRIORITY AND SAVER PLANS'] || '').trim(),
+        cdaExecutive: (row['CDA FOR EXECUTIVE AND COMPREHENSIVE PLANS'] || '').trim(),
+        medicineClass: (row['MEDICINE CLASS'] || '').trim(),
+        activeIngredient: (row['ACTIVE INGREDIENT'] || '').trim(),
+        medicineName: row['MEDICINE NAME AND STRENGTH'].trim()
+      });
     }
   });
 
@@ -44,48 +49,48 @@ export const parseMedicinesCSV = (csvText: string): Medicine[] => {
 };
 
 export const parseTreatmentsCSV = (csvText: string): Treatment[] => {
-  const lines = csvText.split('\n').slice(2); // Skip headers
+  const result = Papa.parse(csvText, {
+    header: true,
+    skipEmptyLines: true,
+    transformHeader: (header) => header.trim()
+  });
+
   const treatmentsMap: { [key: string]: Treatment } = {};
 
-  lines.forEach(line => {
-    if (line.trim()) {
-      const parts = line.split(',');
-      if (parts.length >= 3 && parts[0]?.trim()) {
-        const condition = parts[0].trim();
-        
-        if (!treatmentsMap[condition]) {
-          treatmentsMap[condition] = {
-            condition,
-            diagnosticTests: [],
-            ongoingTests: []
-          };
-        }
+  result.data.forEach((row: any) => {
+    const condition = (row['CONDITION'] || '').trim();
 
-        // Check if it's a diagnostic or ongoing test based on column position
-        const description = parts[1]?.trim() || '';
-        const code = parts[2]?.trim() || '';
-        const numberOfTests = parseInt(parts[3]?.trim() || '1');
+    if (condition) {
+      if (!treatmentsMap[condition]) {
+        treatmentsMap[condition] = {
+          condition,
+          diagnosticTests: [],
+          ongoingTests: []
+        };
+      }
 
-        if (description && code) {
-          const test: TreatmentTest = {
-            description,
-            code,
-            numberOfTests: isNaN(numberOfTests) ? 1 : numberOfTests
-          };
+      const diagnosticDesc = (row['DIAGNOSTIC BASKET'] || '').trim();
+      const diagnosticCode = (row['DIAGNOSTIC BASKET.1'] || row['PROCEDURE OR TEST CODE'] || '').trim();
+      const diagnosticQty = parseInt(row['DIAGNOSTIC BASKET.2'] || row['NUMBER OF PROCEDURES OR TESTS WE COVER'] || '1');
 
-          // If column 4 has data, it's diagnostic; if column 5+, it's ongoing
-          const ongoingDescription = parts[4]?.trim() || '';
-          
-          if (ongoingDescription) {
-            treatmentsMap[condition].ongoingTests.push({
-              description: ongoingDescription,
-              code: parts[5]?.trim() || '',
-              numberOfTests: parseInt(parts[6]?.trim() || '1')
-            });
-          } else {
-            treatmentsMap[condition].diagnosticTests.push(test);
-          }
-        }
+      if (diagnosticDesc && diagnosticCode) {
+        treatmentsMap[condition].diagnosticTests.push({
+          description: diagnosticDesc,
+          code: diagnosticCode,
+          numberOfTests: isNaN(diagnosticQty) ? 1 : diagnosticQty
+        });
+      }
+
+      const ongoingDesc = (row['ONGOING MANAGEMENT BASKET'] || '').trim();
+      const ongoingCode = (row['ONGOING MANAGEMENT BASKET.1'] || '').trim();
+      const ongoingQty = parseInt(row['ONGOING MANAGEMENT BASKET.2'] || '1');
+
+      if (ongoingDesc && ongoingCode) {
+        treatmentsMap[condition].ongoingTests.push({
+          description: ongoingDesc,
+          code: ongoingCode,
+          numberOfTests: isNaN(ongoingQty) ? 1 : ongoingQty
+        });
       }
     }
   });
